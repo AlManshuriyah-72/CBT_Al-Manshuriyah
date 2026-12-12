@@ -2082,7 +2082,10 @@
         answers: {}, // { QuestionID: { answer: ..., isDoubt: bool } }
         currentIndex: 0,
         remainingSeconds: 0,
-        timerInterval: null
+        timerInterval: null,
+        cheatLogs: [],
+        cheatCount: 0,
+        forceStatus: ''
       }
     };
 
@@ -4706,7 +4709,7 @@
             <td style="font-size:12px;">
               <div>KKM: <strong>${ex.KKM || 75}</strong> | Maks. Non-Essay: <strong>${(ex.MaxNonEssayScore !== undefined && ex.MaxNonEssayScore !== null && ex.MaxNonEssayScore !== '') ? ex.MaxNonEssayScore : 100}</strong></div>
               <div>Nilai: ${String(ex.ShowScore).toUpperCase() === 'TRUE' ? 'Tampil' : 'Sembunyi'}</div>
-              <div>Anti-Curang: <strong>${(parseInt(ex.MaxCheatViolations, 10) || 0) > 0 ? 'Stop ' + ex.MaxCheatViolations + 'x' : 'Peringatan'}</strong></div>
+              <div>Anti-Curang: <strong>${(parseInt(ex.MaxCheatViolations, 10) || 0) > 0 ? 'Toleransi ' + ex.MaxCheatViolations + 'x' : 'Peringatan'}</strong></div>
               ${(parseInt(ex.MinSubmitMinutes, 10) || 0) > 0 ? '<div>Min. Selesai: <strong>' + ex.MinSubmitMinutes + ' Menit</strong></div>' : ''}
             </td>
             <td>${renderExamStatusBadge(ex.Status)}</td>
@@ -4850,8 +4853,14 @@
             <input type="number" step="0.5" id="mdlExMaxNonEssay" class="form-control" value="${(ex.MaxNonEssayScore !== undefined && ex.MaxNonEssayScore !== null && ex.MaxNonEssayScore !== '') ? ex.MaxNonEssayScore : 100}" min="1" max="100" title="Nilai maksimal total seluruh soal selain Essay (PG, PGK, Menjodohkan, B/S).">
           </div>
           <div class="form-group">
-            <label>Batas Maks. Kecurangan (0 = Hanya Peringatan)</label>
-            <input type="number" id="mdlExMaxCheat" class="form-control" value="${ex.MaxCheatViolations || 0}" min="0" max="50" title="Jika > 0, ujian otomatis dihentikan & dikumpulkan saat siswa mencapai batas pelanggaran pindah tab">
+            <label>Batas Toleransi Kecurangan (Pindah Tab / Keluar Fullscreen)</label>
+            <select id="mdlExMaxCheat" class="form-control" title="Jika melebihi batas toleransi, status dikunci menjadi DIHENTIKAN_KECURANGAN">
+              <option value="0" ${Number(ex.MaxCheatViolations || 0) === 0 ? 'selected' : ''}>Nonaktif (Hanya Peringatan &amp; Catat CheatLog)</option>
+              <option value="1" ${Number(ex.MaxCheatViolations) === 1 ? 'selected' : ''}>Toleransi 1x (Pelanggaran ke-2 Stop)</option>
+              <option value="2" ${Number(ex.MaxCheatViolations) === 2 ? 'selected' : ''}>Toleransi 2x (Pelanggaran ke-3 Stop)</option>
+              <option value="3" ${Number(ex.MaxCheatViolations) === 3 ? 'selected' : ''}>Toleransi 3x (Pelanggaran ke-4 Stop)</option>
+              <option value="5" ${Number(ex.MaxCheatViolations) === 5 ? 'selected' : ''}>Toleransi 5x (Pelanggaran ke-6 Stop)</option>
+            </select>
           </div>
           <div class="form-group">
             <label>Waktu Minimal Selesai (Menit, 0 = Bebas)</label>
@@ -5033,11 +5042,17 @@
       document.getElementById('repPassDetailText').textContent = `Tuntas: ${st.passedCount} | Belum: ${st.failedCount}`;
 
       const tbody = document.getElementById('resultsReportTableBody');
-      tbody.innerHTML = (data.participantResults || []).map((r, idx) => `
-        <tr>
+      tbody.innerHTML = (data.participantResults || []).map((r, idx) => {
+        const isCheatStop = isCheatingStopRecord(r);
+        const cheatInfoHtml = renderCheatBadgeAndLogsHtml(r);
+        return `
+        <tr style="${isCheatStop ? 'background:#fef2f2;' : ''}">
           <td><strong>#${idx + 1}</strong></td>
           <td>${escapeHtml(r.NIS)}</td>
-          <td><strong>${escapeHtml(r.StudentName)}</strong></td>
+          <td>
+            <strong>${escapeHtml(r.StudentName)}</strong>
+            ${cheatInfoHtml ? `<div>${cheatInfoHtml}</div>` : ''}
+          </td>
           <td>${escapeHtml(r.ClassName)}</td>
           <td style="color:var(--success); font-weight:700;">${r.CorrectCount}</td>
           <td style="color:var(--danger); font-weight:700;">${r.WrongCount}</td>
@@ -5053,7 +5068,7 @@
             </button>
           </td>
         </tr>
-      `).join('');
+      `; }).join('');
     }
 
     function renderItemAnalysisView(data) {
@@ -5188,20 +5203,28 @@
         showToast('Tampilkan laporan ujian terlebih dahulu sebelum mengekspor ke Excel.', 'warning');
         return;
       }
-      const rows = STATE.currentReportData.participantResults.map((r, i) => ({
-        Peringkat: i + 1,
-        NIS: r.NIS,
-        Nama_Siswa: r.StudentName,
-        Kelas: r.ClassName,
-        Jumlah_Benar: r.CorrectCount,
-        Jumlah_Salah: r.WrongCount,
-        Tidak_Dijawab: r.UnansweredCount,
-        Skor_Perolehan: r.TotalScoreObtained,
-        Skor_Maksimal: r.TotalMaxScore,
-        Nilai_Akhir: r.FinalGrade,
-        Status_Ketuntasan: r.IsPassed,
-        Waktu_Selesai: r.SubmitTime
-      }));
+      const rows = STATE.currentReportData.participantResults.map((r, i) => {
+        const isCheatStop = isCheatingStopRecord(r);
+        const logs = extractCheatLogsArray(r);
+        const cCount = parseInt(r.CheatCount || logs.length || 0, 10) || 0;
+        return {
+          Peringkat: i + 1,
+          NIS: r.NIS,
+          Nama_Siswa: r.StudentName,
+          Kelas: r.ClassName,
+          Jumlah_Benar: r.CorrectCount,
+          Jumlah_Salah: r.WrongCount,
+          Tidak_Dijawab: r.UnansweredCount,
+          Skor_Perolehan: r.TotalScoreObtained,
+          Skor_Maksimal: r.TotalMaxScore,
+          Nilai_Akhir: r.FinalGrade,
+          Status_Ketuntasan: r.IsPassed,
+          Status_Pelaksanaan: isCheatStop ? 'MELAKUKAN KECURANGAN (DIANGGAP SELESAI)' : 'SELESAI NORMAL',
+          Jumlah_Pelanggaran: cCount,
+          Riwayat_Waktu_CheatLog: logs.length > 0 ? logs.join(' | ') : '-',
+          Waktu_Selesai: r.SubmitTime
+        };
+      });
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Hasil_Ujian');
@@ -5258,9 +5281,13 @@
         `;
       }).join('');
 
+      const cheatDetailBanner = renderCheatBadgeAndLogsHtml(s);
       const body = `
-        <div style="margin-bottom:14px; padding:12px; background:#f8fafc; border-radius:8px; display:flex; justify-content:space-between; flex-wrap:wrap;">
-          <div><strong>Nama Peserta:</strong> ${escapeHtml(s.StudentName)} (${escapeHtml(s.NIS)}) - ${escapeHtml(s.ClassName)}</div>
+        <div style="margin-bottom:14px; padding:12px; background:#f8fafc; border-radius:8px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+          <div>
+            <strong>Nama Peserta:</strong> ${escapeHtml(s.StudentName)} (${escapeHtml(s.NIS)}) - ${escapeHtml(s.ClassName)}
+            ${cheatDetailBanner ? `<div style="margin-top:4px;">${cheatDetailBanner}</div>` : ''}
+          </div>
           <div><strong>Nilai Akhir:</strong> <span class="badge badge-blue" style="font-size:14px;">${s.FinalGrade} (${escapeHtml(s.IsPassed)})</span></div>
         </div>
         <div class="table-responsive">
@@ -5347,21 +5374,31 @@
       if (history.length === 0) {
         hBody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:20px;">Belum ada riwayat ujian yang diselesaikan.</td></tr>';
       } else {
-        hBody.innerHTML = history.map(h => `
-          <tr>
-            <td><strong>${escapeHtml(h.ExamTitle)}</strong></td>
+        hBody.innerHTML = history.map(h => {
+          const isCheatStop = isCheatingStopRecord(h);
+          const cheatBadgeHtml = renderCheatBadgeAndLogsHtml(h);
+          return `
+          <tr style="${isCheatStop ? 'background:#fef2f2;' : ''}">
+            <td>
+              <strong>${escapeHtml(h.ExamTitle)}</strong>
+              ${cheatBadgeHtml ? `<div>${cheatBadgeHtml}</div>` : ''}
+            </td>
             <td>${escapeHtml(h.SubjectName)}</td>
             <td>${escapeHtml(h.SubmitTime)}</td>
             <td>${h.ShowScore ? `${h.CorrectCount} Benar / ${h.WrongCount} Salah` : 'Disembunyikan'}</td>
             <td><span class="badge badge-blue" style="font-size:13px;">${escapeHtml(String(h.FinalGrade))}</span></td>
-            <td><span class="badge ${h.IsPassed === 'TUNTAS' ? 'badge-green' : 'badge-gray'}">${escapeHtml(String(h.IsPassed))}</span></td>
+            <td>
+              ${isCheatStop
+                ? '<span class="badge" style="background:#dc2626; color:#fff; font-weight:800;">MELAKUKAN KECURANGAN (DIANGGAP SELESAI)</span>'
+                : `<span class="badge ${h.IsPassed === 'TUNTAS' ? 'badge-green' : 'badge-gray'}">${escapeHtml(String(h.IsPassed))}</span>`}
+            </td>
             <td>
               ${(h.ShowScore && h.ShowDiscussion)
                 ? `<button class="btn btn-outline btn-sm" onclick="openParticipantDetailModal('${h.ParticipantID}')"><i class="fa-solid fa-book-open"></i> Lihat Pembahasan</button>`
                 : '<span style="font-size:12px; color:var(--text-muted);">Tidak Tersedia</span>'}
             </td>
           </tr>
-        `).join('');
+        `; }).join('');
       }
     }
 
@@ -5448,7 +5485,10 @@
       document.getElementById('runnerExamTitle').textContent = `${res.exam.ExamTitle} (${res.exam.SubjectName})`;
       document.getElementById('runnerStudentIdentity').textContent = `Peserta: ${res.student.FullName} (${res.student.NIS} - ${res.student.ClassName})`;
 
-      _cheatCount = 0;
+      _cheatCount = parseInt(res.cheatCount || 0, 10) || 0;
+      STATE.examRunner.cheatCount = _cheatCount;
+      STATE.examRunner.cheatLogs = Array.isArray(res.cheatLogs) ? res.cheatLogs.slice() : [];
+      STATE.examRunner.forceStatus = '';
       _cheatListenerActive = true;
       document.body.classList.add('exam-focus-mode');
       document.body.classList.remove('privacy-blur');
@@ -5887,14 +5927,24 @@
       await executeSubmitStudentExam(true);
     }
 
-    async function executeSubmitStudentExam(isAutoTimeout) {
+    async function executeSubmitStudentExam(isAutoTimeout, forcedStatus = '') {
       closeUniversalModal();
       await flushPendingAnswersToServer();
+      const finalStatus = forcedStatus || STATE.examRunner.forceStatus || '';
+      const isCheatStop = finalStatus === 'DIHENTIKAN_KECURANGAN';
+      const cheatPayload = {
+        status: finalStatus || 'SUBMITTED',
+        forceStatus: finalStatus,
+        cheatCount: STATE.examRunner.cheatCount || _cheatCount || 0,
+        cheatLogs: STATE.examRunner.cheatLogs || []
+      };
       try {
         const res = await callBackend(
           'submitStudentExam',
-          [STATE.token, STATE.examRunner.participantId, isAutoTimeout],
-          'Mengumpulkan ujian & menghitung penilaian otomatis...'
+          [STATE.token, STATE.examRunner.participantId, isAutoTimeout, cheatPayload],
+          isCheatStop
+            ? 'Mengunci status DIHENTIKAN_KECURANGAN & menghitung nilai dari jawaban yang masuk...'
+            : 'Mengumpulkan ujian & menghitung penilaian otomatis...'
         );
 
         if (res && res.success) {
@@ -5906,7 +5956,9 @@
           document.getElementById('examRunnerView').classList.add('hidden');
           document.getElementById('studentDashboardView').classList.remove('hidden');
 
-          if (res.showScore && res.result) {
+          if (isCheatStop) {
+            showToast('UJIAN DIHENTIKAN: MELAKUKAN KECURANGAN (DIANGGAP SELESAI). Nilai dihitung dari jawaban yang sudah masuk.', 'error');
+          } else if (res.showScore && res.result) {
             showToast(`Ujian selesai! Nilai Akhir Anda: ${res.result.FinalGrade} (${res.result.IsPassed})`, 'success');
           } else {
             showToast('Ujian berhasil dikumpulkan! Terima kasih telah mengikuti ujian.', 'success');
@@ -5935,6 +5987,49 @@
     let _cheatListenerActive = false;
     let _lastCheatTimestamp = 0;
 
+    function formatCheatTimestampNow() {
+      const d = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    function isCheatingStopRecord(rec) {
+      if (!rec) return false;
+      const st = String(rec.Status || rec.ExamStatus || rec.ParticipantStatus || '').toUpperCase();
+      const cCount = parseInt(rec.CheatCount || rec.ViolationCount || 0, 10) || 0;
+      const maxTol = parseInt(rec.MaxCheatViolations || 0, 10) || 0;
+      return st === 'DIHENTIKAN_KECURANGAN' || Boolean(rec.IsCheatingStop) || (maxTol > 0 && cCount > maxTol);
+    }
+
+    function extractCheatLogsArray(rec) {
+      if (!rec) return [];
+      const raw = rec.CheatLog || rec.CheatLogs || rec.CheatDetails || [];
+      if (Array.isArray(raw)) return raw;
+      if (typeof raw === 'string' && raw.trim()) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        } catch (e) {}
+        return raw.split(/\r?\n|\s*;\s*/).filter(Boolean);
+      }
+      return [];
+    }
+
+    function renderCheatBadgeAndLogsHtml(rec, onClickDetailAttr = '') {
+      const isStop = isCheatingStopRecord(rec);
+      const logs = extractCheatLogsArray(rec);
+      const cCount = parseInt(rec.CheatCount || rec.ViolationCount || logs.length || 0, 10) || 0;
+      if (!isStop && cCount === 0) return '';
+      const clickAttr = onClickDetailAttr ? `style="cursor:pointer;" onclick="${onClickDetailAttr}" title="Klik untuk melihat bukti rekaman waktu"` : '';
+      const mainBadge = isStop
+        ? `<span class="badge" ${clickAttr} style="background:#dc2626; color:#fff; font-weight:800; letter-spacing:0.2px; display:inline-block; margin-top:4px;"><i class="fa-solid fa-ban"></i> MELAKUKAN KECURANGAN (DIANGGAP SELESAI)</span>`
+        : `<span class="badge badge-red" ${clickAttr} style="display:inline-block; margin-top:4px;"><i class="fa-solid fa-triangle-exclamation"></i> ${cCount}x Pelanggaran</span>`;
+      const logsHtml = logs.length > 0
+        ? `<div style="font-size:11px; color:#b91c1c; margin-top:4px; line-height:1.45;"><strong>CheatLog (${cCount}x):</strong> ${logs.map(l => escapeHtml(l)).join(' &bull; ')}</div>`
+        : (rec.LastCheatTime ? `<div style="font-size:11px; color:#b91c1c; margin-top:3px;">Terakhir: ${escapeHtml(rec.LastCheatTime)}</div>` : '');
+      return mainBadge + logsHtml;
+    }
+
     function handleExamCheatEvent(reason) {
       if (!_cheatListenerActive || !STATE.examRunner.participantId) return;
       const now = Date.now();
@@ -5943,11 +6038,19 @@
       _lastCheatTimestamp = now;
 
       _cheatCount++;
-      const maxCheat = parseInt((STATE.examRunner.exam && STATE.examRunner.exam.MaxCheatViolations) || 0, 10);
+      STATE.examRunner.cheatCount = _cheatCount;
+      const timeStr = formatCheatTimestampNow();
+      const cleanReason = reason.replace(/_/g, ' ');
+      const logEntry = `[${timeStr}] ${cleanReason}`;
+      STATE.examRunner.cheatLogs.push(logEntry);
+
+      const maxTolerance = parseInt((STATE.examRunner.exam && STATE.examRunner.exam.MaxCheatViolations) || 0, 10);
+      const exceeded = maxTolerance > 0 && _cheatCount > maxTolerance;
+
       const badge = document.getElementById('cheatWarningBadge');
       const countEl = document.getElementById('cheatBadgeCount');
       if (badge && countEl) {
-        countEl.textContent = maxCheat > 0 ? `${_cheatCount}/${maxCheat}` : _cheatCount;
+        countEl.textContent = maxTolerance > 0 ? `${_cheatCount} (Toleransi ${maxTolerance}x)` : _cheatCount;
         badge.classList.remove('hidden');
       }
 
@@ -5955,17 +6058,23 @@
         examId: STATE.examRunner.exam.ExamID,
         participantId: STATE.examRunner.participantId,
         violationType: reason,
-        count: _cheatCount
+        timestamp: timeStr,
+        logEntry: logEntry,
+        cheatLogs: STATE.examRunner.cheatLogs,
+        count: _cheatCount,
+        forceStatus: exceeded ? 'DIHENTIKAN_KECURANGAN' : ''
       }], null).catch(() => {});
 
-      if (maxCheat > 0 && _cheatCount >= maxCheat) {
+      if (exceeded) {
         _cheatListenerActive = false;
-        showToast(`BATAS KECURANGAN TERCAPAI (${_cheatCount}/${maxCheat})! Ujian Anda dihentikan dan dikumpulkan otomatis oleh sistem.`, 'error');
-        setTimeout(() => { executeSubmitStudentExam(true); }, 800);
+        STATE.examRunner.forceStatus = 'DIHENTIKAN_KECURANGAN';
+        showToast(`MELEBIHI BATAS TOLERANSI (${_cheatCount}x > ${maxTolerance}x)! Status dikunci menjadi DIHENTIKAN_KECURANGAN dan nilai dihitung dari jawaban yang masuk.`, 'error');
+        setTimeout(() => { executeSubmitStudentExam(true, 'DIHENTIKAN_KECURANGAN'); }, 850);
         return;
       }
 
-      showToast(`PERINGATAN KECURANGAN (#${_cheatCount}${maxCheat > 0 ? '/' + maxCheat : ''}): Anda terdeteksi ${reason.replace(/_/g, ' ')}! Aktivitas ini dicatat ke Admin.`, 'error');
+      const sisa = maxTolerance > 0 ? ` | Sisa toleransi: ${maxTolerance - _cheatCount}x` : '';
+      showToast(`PERINGATAN KECURANGAN (#${_cheatCount} pukul ${timeStr}): Terdeteksi ${cleanReason}${sisa}. Jam kejadian dicatat di CheatLog!`, 'error');
     }
 
     const _isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
@@ -6138,24 +6247,25 @@
       }
 
       window._monitoringCache = res.monitoring;
-      tbody.innerHTML = res.monitoring.map((m, idx) => `
-        <tr>
+      tbody.innerHTML = res.monitoring.map((m, idx) => {
+        const isCheatStop = isCheatingStopRecord(m);
+        const statusBadge = isCheatStop
+          ? `<span class="badge" style="background:#dc2626; color:#fff; font-weight:800;">MELAKUKAN KECURANGAN (DIANGGAP SELESAI)</span>`
+          : `<span class="badge ${m.Status === 'SUBMITTED' ? 'badge-green' : 'badge-yellow'}">${escapeHtml(m.Status)}</span>`;
+        const cheatCell = (m.CheatCount > 0 || isCheatStop)
+          ? renderCheatBadgeAndLogsHtml(m, `openCheatLogDetailModal(${idx})`)
+          : '<span class="badge badge-green">Aman (0)</span>';
+        return `
+        <tr style="${isCheatStop ? 'background:#fef2f2;' : ''}">
           <td>
             <strong>${escapeHtml(m.StudentName)}</strong>
             <div style="font-size:11.5px; color:var(--text-muted);">NIS: ${escapeHtml(m.NIS)}</div>
           </td>
           <td><span class="badge badge-blue">${escapeHtml(m.ClassName)}</span></td>
           <td style="font-size:12.5px;">${escapeHtml(m.ExamTitle)}</td>
-          <td><span class="badge ${m.Status === 'SUBMITTED' ? 'badge-green' : 'badge-yellow'}">${escapeHtml(m.Status)}</span></td>
+          <td>${statusBadge}</td>
           <td>${m.IsLoggedIn ? '<span class="badge badge-green">Aktif / Terkunci</span>' : '<span class="badge badge-gray">Offline</span>'}</td>
-          <td>
-            ${m.CheatCount > 0
-              ? `<span class="badge badge-red" style="cursor:pointer;" onclick="openCheatLogDetailModal(${idx})" title="Klik untuk melihat riwayat waktu">
-                   <i class="fa-solid fa-triangle-exclamation"></i> ${m.CheatCount}x Pelanggaran
-                 </span>
-                 <div style="font-size:11px; color:var(--danger); margin-top:3px;">Terakhir: ${escapeHtml(m.LastCheatTime)}</div>`
-              : '<span class="badge badge-green">Aman (0)</span>'}
-          </td>
+          <td>${cheatCell}</td>
           <td>
             <button class="btn btn-warning btn-sm" onclick="handleResetStudentLogin('${m.StudentID}', '${escapeHtml(m.StudentName)}')">
               <i class="fa-solid fa-unlock-keyhole"></i> Reset Login
@@ -6165,7 +6275,7 @@
             </button>` : ''}
           </td>
         </tr>
-      `).join('');
+      `; }).join('');
     }
 
     async function clearAllLoginHistory() {
@@ -6204,11 +6314,16 @@
     function openCheatLogDetailModal(idx) {
       const m = (window._monitoringCache || [])[idx];
       if (!m) return;
-      const listHtml = (m.CheatDetails || []).map((log, i) => `<li style="margin-bottom:6px;">${escapeHtml(log)}</li>`).join('');
+      const logs = extractCheatLogsArray(m);
+      const isStop = isCheatingStopRecord(m);
+      const listHtml = logs.length > 0
+        ? logs.map(log => `<li style="margin-bottom:6px;"><strong>${escapeHtml(log)}</strong></li>`).join('')
+        : `<li>Tercatat ${m.CheatCount || 0}x pelanggaran (Terakhir: ${escapeHtml(m.LastCheatTime || '-')})</li>`;
       openUniversalModal(
-        'Riwayat Pelanggaran Pindah Tab — ' + escapeHtml(m.StudentName),
+        'Rekaman Waktu Kejadian (CheatLog) — ' + escapeHtml(m.StudentName),
         `<div style="font-size:13.5px;">
-           <p style="margin-bottom:10px;"><strong>Ujian:</strong> ${escapeHtml(m.ExamTitle)} | <strong>Total Pelanggaran:</strong> ${m.CheatCount}x</p>
+           ${isStop ? '<div style="background:#dc2626; color:#fff; padding:8px 12px; border-radius:8px; font-weight:800; margin-bottom:12px;"><i class="fa-solid fa-ban"></i> STATUS: MELAKUKAN KECURANGAN (DIANGGAP SELESAI)</div>' : ''}
+           <p style="margin-bottom:10px;"><strong>Ujian:</strong> ${escapeHtml(m.ExamTitle)} | <strong>Total Pelanggaran:</strong> ${m.CheatCount || logs.length}x</p>
            <ol style="padding-left:20px; color:var(--danger);">${listHtml}</ol>
          </div>`,
         `<button class="btn btn-primary" onclick="closeUniversalModal()">Tutup</button>`
