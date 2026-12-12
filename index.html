@@ -914,7 +914,7 @@
           <i class="fa-solid fa-list-check"></i> Editor & Daftar Soal
         </button>
         <button class="nav-btn" data-tab="tabWordImport" onclick="switchTeacherTab('tabWordImport')">
-          <i class="fa-solid fa-file-word"></i> Impor Soal Word (.docx)
+          <i class="fa-solid fa-file-import"></i> Impor Soal (Word / JSON)
         </button>
 
         <div class="nav-section-label">Pelaksanaan & Evaluasi</div>
@@ -970,7 +970,7 @@
             </div>
             <div style="display:flex; gap:10px;">
               <button class="btn btn-primary" onclick="switchTeacherTab('tabWordImport')">
-                <i class="fa-solid fa-file-word"></i> Impor Soal Word
+                <i class="fa-solid fa-file-import"></i> Impor Soal (Word/JSON)
               </button>
               <button class="btn btn-success" onclick="switchTeacherTab('tabExams')">
                 <i class="fa-solid fa-plus"></i> Buat Jadwal Ujian
@@ -1366,41 +1366,93 @@
           </div>
         </section>
 
-        <!-- ==================== TAB 9: IMPOR SOAL DARI MICROSOFT WORD (.DOCX) ==================== -->
+        <!-- ==================== TAB 9: IMPOR SOAL (WORD .DOCX & JSON) ==================== -->
         <section id="tabWordImport" class="teacher-tab hidden">
           <div class="page-header">
             <div class="page-title">
-              <h1>Impor Soal dari Microsoft Word (.docx) Beserta Gambar</h1>
-              <p>Ekstraksi otomatis teks soal, pilihan jawaban, kunci, pembahasan, dan gambar langsung ke Supabase Storage.</p>
+              <h1>Impor Soal (Microsoft Word .docx &amp; JSON)</h1>
+              <p>Ekstraksi otomatis dari dokumen Word beserta gambar atau impor cepat melalui file/teks JSON (Auto-Adapter Pintar) ke tabel validasi.</p>
             </div>
-            <button class="btn btn-primary" onclick="handleDownloadWordTemplate()">
-              <i class="fa-solid fa-download"></i> Download Template Resmi Word (.docx)
-            </button>
+            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+              <button class="btn btn-primary" onclick="handleDownloadWordTemplate()">
+                <i class="fa-solid fa-file-word"></i> Download Template Word (.docx)
+              </button>
+              <button class="btn btn-success" onclick="handleDownloadJsonTemplate()">
+                <i class="fa-solid fa-file-code"></i> Download Template .json
+              </button>
+            </div>
           </div>
 
           <div class="card">
-            <div class="card-header">
-              <div class="card-title"><i class="fa-solid fa-cloud-arrow-up" style="color:var(--primary);"></i> Langkah 1: Pilih Bank Soal & Unggah Dokumen Word (.docx)</div>
-            </div>
-            <div class="form-grid">
-              <div class="form-group">
-                <label>Pilih Bank Soal Tujuan Impor *</label>
-                <select id="wordImportBankSelect" class="form-control" required>
-                  <option value="">-- Pilih Bank Soal Tujuan --</option>
-                </select>
+            <div class="card-header" style="flex-wrap:wrap; gap:12px;">
+              <div class="card-title"><i class="fa-solid fa-cloud-arrow-up" style="color:var(--primary);"></i> Langkah 1: Pilih Bank Soal &amp; Sumber Data Impor</div>
+              <div style="display:flex; gap:8px; background:var(--bg); padding:4px; border-radius:8px; border:1px solid var(--border);">
+                <button type="button" id="btnModeImportWord" class="btn btn-primary btn-sm" onclick="switchImportSourceMode('word')">
+                  <i class="fa-solid fa-file-word"></i> Microsoft Word (.docx)
+                </button>
+                <button type="button" id="btnModeImportJson" class="btn btn-outline btn-sm" onclick="switchImportSourceMode('json')">
+                  <i class="fa-solid fa-code"></i> File / Teks JSON (.json)
+                </button>
               </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom:14px;">
+              <label>Pilih Bank Soal Tujuan Impor *</label>
+              <select id="wordImportBankSelect" class="form-control" required>
+                <option value="">-- Pilih Bank Soal Tujuan --</option>
+              </select>
+            </div>
+
+            <!-- PANEL IMPOR WORD (.DOCX) -->
+            <div id="importSourceWordPanel">
               <div class="form-group">
                 <label>Pilih File Microsoft Word (.docx) *</label>
-                <input type="file" id="wordFileInput" class="form-control" accept=".docx" required>
+                <input type="file" id="wordFileInput" class="form-control" accept=".docx">
+              </div>
+              <div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:8px;">
+                <button class="btn btn-primary" onclick="handleParseWordDocument()">
+                  <i class="fa-solid fa-magnifying-glass"></i> Baca &amp; Validasi Dokumen Word
+                </button>
+                <span style="font-size:12.5px; color:var(--text-muted);">
+                  * Gambar di dalam dokumen Word akan otomatis diekstrak ke Supabase Storage dan ditampilkan pada tabel preview di bawah.
+                </span>
               </div>
             </div>
-            <div style="display:flex; align-items:center; gap:12px; margin-top:8px;">
-              <button class="btn btn-primary" onclick="handleParseWordDocument()">
-                <i class="fa-solid fa-magnifying-glass"></i> Baca & Validasi Dokumen Word
-              </button>
-              <span style="font-size:12.5px; color:var(--text-muted);">
-                * Gambar di dalam dokumen Word akan otomatis diekstrak ke Supabase Storage dan ditampilkan pada tabel preview di bawah.
-              </span>
+
+            <!-- PANEL IMPOR JSON (.JSON / PASTE TEKS) -->
+            <div id="importSourceJsonPanel" class="hidden">
+              <div class="form-grid">
+                <div class="form-group">
+                  <label><i class="fa-solid fa-upload"></i> Unggah File JSON (.json)</label>
+                  <input type="file" id="jsonFileInput" class="form-control" accept=".json,application/json" onchange="handleJsonFileSelected(event)">
+                  <small style="color:var(--text-muted); font-size:11.5px;">File .json yang dipilih akan otomatis dimuat ke kotak teks di samping atau langsung diproses.</small>
+                </div>
+                <div class="form-group">
+                  <label><i class="fa-solid fa-wand-magic-sparkles" style="color:var(--primary);"></i> Auto-Adapter Pintar Aktif</label>
+                  <div style="font-size:12px; color:var(--text-muted); background:var(--bg); padding:10px 12px; border-radius:8px; border:1px solid var(--border); line-height:1.45;">
+                    Mendukung struktur standar <strong>CBT Pro</strong> maupun format JSON umum dari generator AI / aplikasi lain (array langsung, <code>questions</code>, <code>soal</code>, <code>items</code>, opsi objek/array, kunci huruf/indeks/teks).
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-group" style="margin-top:6px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                  <label style="margin-bottom:0;"><i class="fa-solid fa-paste"></i> Paste Teks JSON Soal di Sini *</label>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="fillSampleJsonToTextarea()">
+                    <i class="fa-solid fa-flask"></i> Isi Contoh JSON 5 Jenis Soal
+                  </button>
+                </div>
+                <textarea id="jsonRawTextarea" class="form-control" rows="8" style="font-family:monospace; font-size:12.5px;" placeholder='Tempelkan kode JSON soal di sini (misal: [{"QuestionType":"PG","QuestionText":"..."}] atau klik "Isi Contoh JSON 5 Jenis Soal")...'></textarea>
+              </div>
+
+              <div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:8px;">
+                <button class="btn btn-primary" onclick="handleParseJsonInput()">
+                  <i class="fa-solid fa-gears"></i> Proses &amp; Validasi JSON ke Tabel Preview
+                </button>
+                <button type="button" class="btn btn-outline" onclick="clearJsonImportInputs()">
+                  <i class="fa-solid fa-eraser"></i> Bersihkan Input JSON
+                </button>
+              </div>
             </div>
           </div>
 
@@ -3908,6 +3960,459 @@
       }
     }
 
+
+    /* ================= FITUR IMPOR SOAL JSON + AUTO-ADAPTER PINTAR ================= */
+    function switchImportSourceMode(mode) {
+      const wordPanel = document.getElementById('importSourceWordPanel');
+      const jsonPanel = document.getElementById('importSourceJsonPanel');
+      const btnWord = document.getElementById('btnModeImportWord');
+      const btnJson = document.getElementById('btnModeImportJson');
+      if (mode === 'json') {
+        wordPanel.classList.add('hidden');
+        jsonPanel.classList.remove('hidden');
+        btnWord.className = 'btn btn-outline btn-sm';
+        btnJson.className = 'btn btn-primary btn-sm';
+      } else {
+        jsonPanel.classList.add('hidden');
+        wordPanel.classList.remove('hidden');
+        btnJson.className = 'btn btn-outline btn-sm';
+        btnWord.className = 'btn btn-primary btn-sm';
+      }
+    }
+
+    function getSampleJsonTemplateObject() {
+      return {
+        app: "CBT Pro",
+        version: "1.0",
+        description: "Template Resmi Impor Soal JSON CBT Pro (Mendukung 5 Jenis Soal: PG, PGK, MENJODOHKAN, BENAR_SALAH, ESSAY)",
+        questions: [
+          {
+            Number: 1,
+            QuestionType: "PG",
+            Weight: 1,
+            Difficulty: "Mudah",
+            QuestionText: "Organel sel yang berfungsi sebagai tempat respirasi seluler untuk menghasilkan energi (ATP) adalah ...",
+            QuestionImageURL: "",
+            Options: [
+              { OptionLabel: "A", OptionText: "Ribosom", OptionImageURL: "", IsCorrect: false },
+              { OptionLabel: "B", OptionText: "Mitokondria", OptionImageURL: "", IsCorrect: true },
+              { OptionLabel: "C", OptionText: "Lisosom", OptionImageURL: "", IsCorrect: false },
+              { OptionLabel: "D", OptionText: "Badan Golgi", OptionImageURL: "", IsCorrect: false },
+              { OptionLabel: "E", OptionText: "Retikulum Endoplasma", OptionImageURL: "", IsCorrect: false }
+            ],
+            AnswerKeyRaw: "B",
+            Discussion: "Mitokondria merupakan organel bermembran ganda tempat berlangsungnya respirasi aerob menghasilkan ATP."
+          },
+          {
+            Number: 2,
+            QuestionType: "PGK",
+            Weight: 2,
+            Difficulty: "Sedang",
+            ScoringMode: "PARTIAL",
+            QuestionText: "Pilihlah DUA pernyataan yang benar mengenai sifat-sifat gelombang elektromagnetik!",
+            QuestionImageURL: "",
+            Options: [
+              { OptionLabel: "A", OptionText: "Memerlukan medium untuk merambat", IsCorrect: false },
+              { OptionLabel: "B", OptionText: "Merupakan gelombang transversal", IsCorrect: true },
+              { OptionLabel: "C", OptionText: "Dapat merambat di ruang hampa", IsCorrect: true },
+              { OptionLabel: "D", OptionText: "Dibelokkan oleh medan magnet", IsCorrect: false }
+            ],
+            AnswerKeyRaw: "B, C",
+            Discussion: "Gelombang elektromagnetik bersifat transversal dan dapat merambat tanpa medium (ruang hampa)."
+          },
+          {
+            Number: 3,
+            QuestionType: "MENJODOHKAN",
+            Weight: 2,
+            Difficulty: "Sedang",
+            QuestionText: "Pasangkan besaran pokok berikut dengan satuan SI yang tepat!",
+            QuestionImageURL: "",
+            Options: [
+              { OptionLabel: "1", OptionText: "Panjang", PairText: "Meter (m)" },
+              { OptionLabel: "2", OptionText: "Massa", PairText: "Kilogram (kg)" },
+              { OptionLabel: "3", OptionText: "Suhu", PairText: "Kelvin (K)" }
+            ],
+            AnswerKeyRaw: "1-Meter (m), 2-Kilogram (kg), 3-Kelvin (K)",
+            Discussion: "Satuan SI untuk panjang adalah meter, massa adalah kilogram, dan suhu adalah kelvin."
+          },
+          {
+            Number: 4,
+            QuestionType: "BENAR_SALAH",
+            Weight: 2,
+            Difficulty: "Sedang",
+            QuestionText: "Tentukan apakah setiap pernyataan mengenai persamaan kuadrat \\(x^2 - 5x + 6 = 0\\) berikut BENAR atau SALAH!",
+            QuestionImageURL: "",
+            Options: [
+              { OptionLabel: "1", OptionText: "Akar-akar persamaan tersebut adalah x = 2 dan x = 3", PairText: "BENAR" },
+              { OptionLabel: "2", OptionText: "Nilai diskriminan persamaan tersebut adalah 25", PairText: "SALAH" },
+              { OptionLabel: "3", OptionText: "Jumlah kedua akar persamaan tersebut sama dengan 5", PairText: "BENAR" }
+            ],
+            AnswerKeyRaw: "1:BENAR, 2:SALAH, 3:BENAR",
+            Discussion: "Faktorisasi (x-2)(x-3)=0 menghasilkan akar 2 dan 3, jumlah akar = 5, dan D = (-5)^2 - 4(1)(6) = 1."
+          },
+          {
+            Number: 5,
+            QuestionType: "ESSAY",
+            Weight: 3,
+            Difficulty: "Sulit",
+            QuestionText: "Jelaskan perbedaan utama antara fotosintesis reaksi terang dan reaksi gelap (Siklus Calvin) ditinjau dari tempat terjadinya serta hasil akhirnya!",
+            QuestionImageURL: "",
+            Options: [],
+            AnswerKeyRaw: "KOREKSI_MANUAL",
+            Discussion: "Reaksi terang terjadi di tilakoid/grana menghasilkan ATP, NADPH, dan O2; reaksi gelap terjadi di stroma menghasilkan glukosa."
+          }
+        ]
+      };
+    }
+
+    function handleDownloadJsonTemplate() {
+      const templateObj = getSampleJsonTemplateObject();
+      const jsonStr = JSON.stringify(templateObj, null, 2);
+      const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'Template_Soal_CBT_Pro.json';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      showToast('Template JSON (5 jenis soal) berhasil diunduh!', 'success');
+    }
+
+    function fillSampleJsonToTextarea() {
+      const templateObj = getSampleJsonTemplateObject();
+      document.getElementById('jsonRawTextarea').value = JSON.stringify(templateObj, null, 2);
+      showToast('Contoh struktur JSON 5 jenis soal dimuat ke editor.', 'info');
+    }
+
+    function clearJsonImportInputs() {
+      const fileEl = document.getElementById('jsonFileInput');
+      const txtEl = document.getElementById('jsonRawTextarea');
+      if (fileEl) fileEl.value = '';
+      if (txtEl) txtEl.value = '';
+    }
+
+    function handleJsonFileSelected(event) {
+      const file = event.target && event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const text = e.target.result || '';
+        document.getElementById('jsonRawTextarea').value = text;
+        showToast(`File "${file.name}" berhasil dimuat. Klik "Proses & Validasi JSON" untuk melihat preview.`, 'info');
+      };
+      reader.onerror = function() {
+        showToast('Gagal membaca file JSON.', 'error');
+      };
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    /* --- AUTO-ADAPTER PINTAR: MEMBACA FORMAT CBT PRO MAUPUN FORMAT JSON UMUM LAIN --- */
+    function normalizeQuestionTypeSmart(rawType, rawItem) {
+      const t = String(rawType || '').trim().toUpperCase().replace(/[\s\-]+/g, '_');
+      if (['PG', 'PILIHAN_GANDA', 'MULTIPLE_CHOICE', 'MCQ', 'SINGLE_CHOICE', 'OBJECTIVE'].includes(t)) return 'PG';
+      if (['PGK', 'PILIHAN_GANDA_KOMPLEKS', 'MULTIPLE_RESPONSE', 'MULTI_CHOICE', 'CHECKBOX', 'COMPLEX_MC'].includes(t)) return 'PGK';
+      if (['MENJODOHKAN', 'MATCHING', 'JODOH', 'PAIRING', 'MATCH'].includes(t)) return 'MENJODOHKAN';
+      if (['BENAR_SALAH', 'BENAR/SALAH', 'BS', 'TRUE_FALSE', 'TF', 'TRUEFALSE'].includes(t)) return 'BENAR_SALAH';
+      if (['ESSAY', 'ESAI', 'URAIAN', 'ISIAN', 'SHORT_ANSWER', 'OPEN_ENDED', 'SUBJECTIVE'].includes(t)) return 'ESSAY';
+
+      // Inferensi otomatis jika field tipe tidak diisi
+      if (rawItem) {
+        if (Array.isArray(rawItem.pairs) || Array.isArray(rawItem.pasangan) || Array.isArray(rawItem.matches)) return 'MENJODOHKAN';
+        if (Array.isArray(rawItem.statements) || Array.isArray(rawItem.pernyataan)) return 'BENAR_SALAH';
+        const opts = rawItem.Options || rawItem.options || rawItem.choices || rawItem.opsi || rawItem.pilihan || rawItem.jawaban;
+        if (!opts || (Array.isArray(opts) && opts.length === 0)) return 'ESSAY';
+        const rawKey = rawItem.AnswerKeyRaw || rawItem.answer || rawItem.correctAnswer || rawItem.kunci || rawItem.kunci_jawaban || rawItem.key;
+        if (Array.isArray(rawKey) && rawKey.length > 1) return 'PGK';
+        if (typeof rawKey === 'string' && rawKey.includes(',')) return 'PGK';
+      }
+      return t || 'PG';
+    }
+
+    function smartAdaptJsonToCbtQuestions(parsedData) {
+      let rawList = [];
+      if (Array.isArray(parsedData)) {
+        rawList = parsedData;
+      } else if (parsedData && typeof parsedData === 'object') {
+        const candidateKeys = ['questions', 'soal', 'data', 'items', 'bank_soal', 'quiz', 'records', 'list'];
+        for (const k of candidateKeys) {
+          if (Array.isArray(parsedData[k])) {
+            rawList = parsedData[k];
+            break;
+          }
+        }
+        // Jika objek tunggal berbentuk 1 soal
+        if (rawList.length === 0 && (parsedData.QuestionText || parsedData.question || parsedData.soal || parsedData.pertanyaan || parsedData.text)) {
+          rawList = [parsedData];
+        }
+      }
+
+      if (!Array.isArray(rawList) || rawList.length === 0) {
+        throw new Error('Struktur JSON tidak berisi daftar soal yang dikenali (array soal tidak ditemukan).');
+      }
+
+      return rawList.map((raw, idx) => {
+        const qNum = parseInt(raw.Number ?? raw.number ?? raw.no ?? raw.nomor ?? (idx + 1), 10) || (idx + 1);
+        const qType = normalizeQuestionTypeSmart(
+          raw.QuestionType ?? raw.questionType ?? raw.type ?? raw.jenis ?? raw.tipe ?? raw.kategori,
+          raw
+        );
+        const qWeight = parseFloat(raw.Weight ?? raw.weight ?? raw.bobot ?? raw.skor ?? raw.score ?? raw.poin ?? 1) || 1;
+        const qDiff = String(raw.Difficulty ?? raw.difficulty ?? raw.kesulitan ?? raw.tingkat_kesulitan ?? raw.level ?? 'Sedang').trim() || 'Sedang';
+        const qText = String(raw.QuestionText ?? raw.questionText ?? raw.question ?? raw.pertanyaan ?? raw.soal ?? raw.text ?? raw.prompt ?? '').trim();
+        const qImg = String(raw.QuestionImageURL ?? raw.questionImageURL ?? raw.image ?? raw.imageUrl ?? raw.gambar ?? raw.img ?? '').trim();
+        const qDisc = String(raw.Discussion ?? raw.discussion ?? raw.pembahasan ?? raw.explanation ?? raw.penjelasan ?? '').trim();
+        const qScoring = String(raw.ScoringMode ?? raw.scoringMode ?? 'PARTIAL').trim().toUpperCase();
+
+        const item = {
+          Number: qNum,
+          QuestionType: qType,
+          Weight: qWeight,
+          Difficulty: qDiff,
+          QuestionText: qText,
+          QuestionImageURL: qImg,
+          Options: [],
+          AnswerKeyRaw: '',
+          Discussion: qDisc,
+          ScoringMode: qScoring === 'EXACT' ? 'EXACT' : 'PARTIAL',
+          isValid: true,
+          errors: []
+        };
+
+        const validTypes = ['PG', 'PGK', 'MENJODOHKAN', 'BENAR_SALAH', 'ESSAY'];
+        if (!validTypes.includes(qType)) {
+          item.errors.push(`Jenis soal "${qType}" tidak dikenali.`);
+        }
+
+        // Ambil sumber opsi / pasangan / pernyataan dari berbagai kemungkinan nama properti
+        let rawOpts = raw.Options ?? raw.options ?? raw.choices ?? raw.opsi ?? raw.pilihan ?? raw.answers ?? raw.pairs ?? raw.pasangan ?? raw.statements ?? raw.pernyataan ?? [];
+
+        // Jika opsi berbentuk Object map seperti { "A": "Teks A", "B": "Teks B" }
+        if (rawOpts && !Array.isArray(rawOpts) && typeof rawOpts === 'object') {
+          rawOpts = Object.entries(rawOpts).map(([k, v]) => {
+            if (v && typeof v === 'object') {
+              return { OptionLabel: k, ...v };
+            }
+            return { OptionLabel: k, OptionText: String(v ?? '') };
+          });
+        }
+
+        // Jika opsi masih kosong tetapi ada field terpisah option_a / opsi_a / a, b, c, d, e
+        if ((!Array.isArray(rawOpts) || rawOpts.length === 0) && (qType === 'PG' || qType === 'PGK')) {
+          const letterPairs = [
+            ['A', raw.optionA ?? raw.option_a ?? raw.opsiA ?? raw.opsi_a ?? raw.pilihanA ?? raw.pilihan_a ?? raw.a],
+            ['B', raw.optionB ?? raw.option_b ?? raw.opsiB ?? raw.opsi_b ?? raw.pilihanB ?? raw.pilihan_b ?? raw.b],
+            ['C', raw.optionC ?? raw.option_c ?? raw.opsiC ?? raw.opsi_c ?? raw.pilihanC ?? raw.pilihan_c ?? raw.c],
+            ['D', raw.optionD ?? raw.option_d ?? raw.opsiD ?? raw.opsi_d ?? raw.pilihanD ?? raw.pilihan_d ?? raw.d],
+            ['E', raw.optionE ?? raw.option_e ?? raw.opsiE ?? raw.opsi_e ?? raw.pilihanE ?? raw.pilihan_e ?? raw.e],
+            ['F', raw.optionF ?? raw.option_f ?? raw.opsiF ?? raw.opsi_f ?? raw.pilihanF ?? raw.pilihan_f ?? raw.f]
+          ];
+          const extracted = [];
+          for (const [lbl, val] of letterPairs) {
+            if (val !== undefined && val !== null && String(val).trim() !== '') {
+              extracted.push({ OptionLabel: lbl, OptionText: String(val).trim() });
+            }
+          }
+          if (extracted.length > 0) rawOpts = extracted;
+        }
+
+        // Ambil kunci jawaban mentah
+        let rawKeyVal = raw.AnswerKeyRaw ?? raw.answerKey ?? raw.answer_key ?? raw.kunci ?? raw.kunci_jawaban ?? raw.correctAnswer ?? raw.correct_answer ?? raw.answer ?? raw.key ?? '';
+
+        if (qType === 'ESSAY') {
+          item.Options = [];
+          item.AnswerKeyRaw = 'KOREKSI_MANUAL';
+          if (!item.QuestionText && !item.QuestionImageURL) {
+            item.errors.push('Teks soal Essay kosong.');
+          }
+        } else if (qType === 'MENJODOHKAN') {
+          if (Array.isArray(rawOpts)) {
+            item.Options = rawOpts.map((o, i) => {
+              if (typeof o === 'string') {
+                const parts = o.split(/\s*=>\s*|\s*\|\s*|\s*->\s*/);
+                return {
+                  OptionLabel: String(i + 1),
+                  OptionText: (parts[0] || '').trim(),
+                  OptionImageURL: '',
+                  PairText: (parts[1] || '').trim(),
+                  IsCorrect: true
+                };
+              }
+              const lbl = String(o.OptionLabel ?? o.label ?? o.no ?? (i + 1)).trim();
+              const leftTxt = String(o.OptionText ?? o.left ?? o.premise ?? o.pernyataan ?? o.soal ?? o.text ?? '').trim();
+              const rightTxt = String(o.PairText ?? o.right ?? o.match ?? o.pasangan ?? o.jawaban ?? o.pair ?? '').trim();
+              const oImg = String(o.OptionImageURL ?? o.image ?? o.gambar ?? '').trim();
+              return {
+                OptionLabel: lbl,
+                OptionText: leftTxt,
+                OptionImageURL: oImg,
+                PairText: rightTxt,
+                IsCorrect: true
+              };
+            });
+          }
+          item.AnswerKeyRaw = item.Options.map(o => `${o.OptionLabel}-${o.PairText}`).join(', ');
+          if (!item.QuestionText && !item.QuestionImageURL) item.errors.push('Teks soal kosong.');
+          if (item.Options.length < 2) item.errors.push('Soal Menjodohkan minimal memiliki 2 pasangan.');
+          if (item.Options.some(o => !o.OptionText || !o.PairText)) {
+            item.errors.push('Setiap baris Menjodohkan harus memiliki teks kiri dan pasangan kanan.');
+          }
+        } else if (qType === 'BENAR_SALAH') {
+          if (Array.isArray(rawOpts)) {
+            item.Options = rawOpts.map((o, i) => {
+              if (typeof o === 'string') {
+                const parts = o.split(/\s*=>\s*|\s*\|\s*/);
+                const bsRaw = (parts[1] || 'BENAR').trim().toUpperCase();
+                const normBs = ['SALAH', 'S', 'FALSE', 'F', '0'].includes(bsRaw) ? 'SALAH' : 'BENAR';
+                return {
+                  OptionLabel: String(i + 1),
+                  OptionText: (parts[0] || '').trim(),
+                  OptionImageURL: '',
+                  PairText: normBs,
+                  IsCorrect: normBs === 'BENAR'
+                };
+              }
+              const lbl = String(o.OptionLabel ?? o.label ?? o.no ?? (i + 1)).trim();
+              const stmtTxt = String(o.OptionText ?? o.statement ?? o.pernyataan ?? o.text ?? '').trim();
+              const oImg = String(o.OptionImageURL ?? o.image ?? o.gambar ?? '').trim();
+              let rawBs = o.PairText ?? o.answer ?? o.kunci ?? o.value ?? o.IsCorrect ?? o.isCorrect;
+              let normBs = 'BENAR';
+              if (typeof rawBs === 'boolean') {
+                normBs = rawBs ? 'BENAR' : 'SALAH';
+              } else {
+                const s = String(rawBs ?? 'BENAR').trim().toUpperCase();
+                normBs = ['SALAH', 'S', 'FALSE', 'F', '0'].includes(s) ? 'SALAH' : 'BENAR';
+              }
+              return {
+                OptionLabel: lbl,
+                OptionText: stmtTxt,
+                OptionImageURL: oImg,
+                PairText: normBs,
+                IsCorrect: normBs === 'BENAR'
+              };
+            });
+          }
+          item.AnswerKeyRaw = item.Options.map(o => `${o.OptionLabel}:${o.PairText}`).join(', ');
+          if (!item.QuestionText && !item.QuestionImageURL) item.errors.push('Teks soal kosong.');
+          if (item.Options.length < 1) item.errors.push('Soal Benar/Salah minimal memiliki 1 pernyataan.');
+          if (item.Options.some(o => !o.OptionText)) item.errors.push('Terdapat teks pernyataan Benar/Salah yang kosong.');
+        } else {
+          // PG atau PGK
+          if (Array.isArray(rawOpts)) {
+            item.Options = rawOpts.map((o, i) => {
+              const defaultLbl = String.fromCharCode(65 + i);
+              if (typeof o === 'string') {
+                const m = o.match(/^([A-F])[\.\)]\s*(.*)/i);
+                return {
+                  OptionLabel: m ? m[1].toUpperCase() : defaultLbl,
+                  OptionText: m ? m[2].trim() : o.trim(),
+                  OptionImageURL: '',
+                  PairText: '',
+                  IsCorrect: false
+                };
+              }
+              const lbl = String(o.OptionLabel ?? o.label ?? o.kode ?? o.code ?? defaultLbl).trim().toUpperCase();
+              const txt = String(o.OptionText ?? o.text ?? o.opsi ?? o.pilihan ?? o.value ?? '').trim();
+              const oImg = String(o.OptionImageURL ?? o.image ?? o.imageUrl ?? o.gambar ?? '').trim();
+              const isCorr = Boolean(o.IsCorrect ?? o.isCorrect ?? o.is_correct ?? o.correct ?? o.benar ?? false);
+              return {
+                OptionLabel: lbl,
+                OptionText: txt,
+                OptionImageURL: oImg,
+                PairText: '',
+                IsCorrect: isCorr
+              };
+            });
+          }
+
+          // Sinkronkan kunci dari rawKeyVal (bisa huruf "B", array ["A","C"], indeks angka 0/1, atau teks jawaban)
+          let keyTokens = [];
+          if (Array.isArray(rawKeyVal)) {
+            keyTokens = rawKeyVal.map(v => String(v).trim()).filter(Boolean);
+          } else if (typeof rawKeyVal === 'number') {
+            // Jika berupa index 0-based (0->A, 1->B, dst)
+            if (rawKeyVal >= 0 && rawKeyVal < item.Options.length) {
+              keyTokens = [item.Options[rawKeyVal].OptionLabel];
+            }
+          } else if (typeof rawKeyVal === 'string' && rawKeyVal.trim() !== '') {
+            keyTokens = rawKeyVal.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean);
+          }
+
+          if (keyTokens.length > 0) {
+            const upperTokens = keyTokens.map(t => t.toUpperCase());
+            item.Options.forEach(o => {
+              if (upperTokens.includes(o.OptionLabel.toUpperCase())) {
+                o.IsCorrect = true;
+              }
+            });
+            // Fallback jika kunci ditulis sebagai teks lengkap jawaban (bukan huruf A/B/C)
+            if (!item.Options.some(o => o.IsCorrect)) {
+              const rawKeyFull = Array.isArray(rawKeyVal) ? rawKeyVal.map(s => String(s).trim().toLowerCase()) : [String(rawKeyVal).trim().toLowerCase()];
+              item.Options.forEach(o => {
+                if (rawKeyFull.includes(o.OptionText.toLowerCase())) {
+                  o.IsCorrect = true;
+                }
+              });
+            }
+          }
+
+          const correctLabels = item.Options.filter(o => o.IsCorrect).map(o => o.OptionLabel);
+          item.AnswerKeyRaw = correctLabels.join(', ');
+
+          if (!item.QuestionText && !item.QuestionImageURL) item.errors.push('Teks soal kosong.');
+          if (qType === 'PG') {
+            if (item.Options.length < 2) item.errors.push('PG minimal memiliki 2 opsi jawaban.');
+            if (correctLabels.length !== 1) item.errors.push('Kunci PG harus tepat 1 opsi yang benar.');
+          } else if (qType === 'PGK') {
+            if (item.Options.length < 2) item.errors.push('PGK minimal memiliki 2 opsi jawaban.');
+            if (correctLabels.length < 1) item.errors.push('Kunci PGK minimal memiliki 1 opsi yang benar.');
+          }
+        }
+
+        item.isValid = item.errors.length === 0;
+        return item;
+      });
+    }
+
+    function handleParseJsonInput() {
+      const bankId = document.getElementById('wordImportBankSelect').value;
+      if (!bankId) {
+        showToast('Pilih Bank Soal tujuan terlebih dahulu.', 'warning');
+        return;
+      }
+
+      const rawText = (document.getElementById('jsonRawTextarea').value || '').trim();
+      if (!rawText) {
+        showToast('Unggah file .json atau tempelkan teks JSON terlebih dahulu.', 'warning');
+        return;
+      }
+
+      // Bersihkan pembungkus markdown code fence ```json ... ``` jika hasil copy-paste dari AI
+      const cleanedJson = rawText
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+
+      let parsed;
+      try {
+        parsed = JSON.parse(cleanedJson);
+      } catch (err) {
+        showToast('Format JSON tidak valid (Syntax Error): ' + err.message, 'error');
+        return;
+      }
+
+      try {
+        const adaptedQuestions = smartAdaptJsonToCbtQuestions(parsed);
+        STATE.wordPreviewList = adaptedQuestions;
+        renderWordPreviewTable();
+        const previewCard = document.getElementById('wordPreviewCard');
+        previewCard.classList.remove('hidden');
+        previewCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        showToast(`Auto-Adapter JSON berhasil membaca ${adaptedQuestions.length} soal ke tabel validasi.`, 'success');
+      } catch (err) {
+        showToast(err.message || 'Gagal mengadaptasi struktur JSON.', 'error');
+      }
+    }
+
     async function handleParseWordDocument() {
       const bankId = document.getElementById('wordImportBankSelect').value;
       const fileInput = document.getElementById('wordFileInput');
@@ -4014,6 +4519,7 @@
       STATE.wordPreviewList = [];
       document.getElementById('wordPreviewCard').classList.add('hidden');
       document.getElementById('wordFileInput').value = '';
+      clearJsonImportInputs();
     }
 
     function openFixWordPreviewModal(idx) {
